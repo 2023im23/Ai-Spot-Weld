@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spot Weld Smart Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: Arial, sans-serif;
+    }
+
+    body {
+      background: #0f172a;
+      color: white;
+      padding: 20px;
+    }
+
+    .container {
+      max-width: 1000px;
+      margin: auto;
+    }
+
+    h1 {
+      text-align: center;
+      margin-bottom: 20px;
+      color: #38bdf8;
+    }
+
+    .card {
+      background: #1e293b;
+      border-radius: 16px;
+      padding: 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.4);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 15px;
+    }
+
+    input {
+      width: 100%;
+      padding: 12px;
+      margin-top: 8px;
+      border-radius: 10px;
+      border: none;
+      outline: none;
+      font-size: 16px;
+    }
+
+    button {
+      margin-top: 15px;
+      padding: 12px 18px;
+      border: none;
+      border-radius: 10px;
+      background: #38bdf8;
+      color: black;
+      font-weight: bold;
+      cursor: pointer;
+      transition: 0.3s;
+    }
+
+    button:hover {
+      background: #0ea5e9;
+    }
+
+    .status {
+      padding: 15px;
+      border-radius: 12px;
+      margin-top: 15px;
+      font-size: 18px;
+      font-weight: bold;
+      text-align: center;
+    }
+
+    .good {
+      background: #14532d;
+      color: #86efac;
+    }
+
+    .bad {
+      background: #7f1d1d;
+      color: #fecaca;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 15px;
+    }
+
+    th, td {
+      border: 1px solid #334155;
+      padding: 10px;
+      text-align: center;
+    }
+
+    th {
+      background: #0f172a;
+    }
+
+    canvas {
+      background: white;
+      border-radius: 12px;
+      padding: 10px;
+    }
+
+    .prediction-box {
+      margin-top: 20px;
+      font-size: 18px;
+      line-height: 1.8;
+    }
+
+    .highlight {
+      color: #38bdf8;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <h1>⚡ Smart Spot Weld Dashboard</h1>
+
+  <div class="card">
+    <h2>Add Training Data</h2>
+
+    <div class="grid">
+      <div>
+        <label>Current (A)</label>
+        <input type="number" id="currentInput" placeholder="Enter Current">
+      </div>
+
+      <div>
+        <label>Temperature (°C)</label>
+        <input type="number" id="tempInput" placeholder="Enter Temperature">
+      </div>
+    </div>
+
+    <button onclick="addData()">Add Data</button>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Current (A)</th>
+          <th>Temperature (°C)</th>
+        </tr>
+      </thead>
+      <tbody id="dataTable"></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Predict Spot Weld Condition</h2>
+
+    <label>Enter Current for Prediction</label>
+    <input type="number" id="predictCurrent" placeholder="Enter Current">
+
+    <button onclick="predictTemperature()">Predict</button>
+
+    <div id="predictionResult" class="prediction-box"></div>
+  </div>
+
+  <div class="card">
+    <h2>Current vs Temperature Graph</h2>
+    <canvas id="chart"></canvas>
+  </div>
+</div>
+
+<script>
+  // Initial Training Data
+  let dataset = [
+    { current: 20, temp: 77 },
+    { current: 120, temp: 200 },
+    { current: 220, temp: 554 }
+  ];
+
+  let chart;
+
+  function renderTable() {
+    const table = document.getElementById('dataTable');
+    table.innerHTML = '';
+
+    dataset.forEach(data => {
+      table.innerHTML += `
+        <tr>
+          <td>${data.current}</td>
+          <td>${data.temp}</td>
+        </tr>
+      `;
+    });
+  }
+
+  function addData() {
+    const current = parseFloat(document.getElementById('currentInput').value);
+    const temp = parseFloat(document.getElementById('tempInput').value);
+
+    if (isNaN(current) || isNaN(temp)) {
+      alert('Please enter valid values');
+      return;
+    }
+
+    dataset.push({ current, temp });
+
+    renderTable();
+    updateChart();
+
+    document.getElementById('currentInput').value = '';
+    document.getElementById('tempInput').value = '';
+  }
+
+  // Simple Linear Regression
+  function linearRegression(data) {
+    const n = data.length;
+
+    let sumX = 0;
+    let sumY = 0;
+    let sumXY = 0;
+    let sumXX = 0;
+
+    data.forEach(point => {
+      sumX += point.current;
+      sumY += point.temp;
+      sumXY += point.current * point.temp;
+      sumXX += point.current * point.current;
+    });
+
+    const slope = (n * sumXY - sumX * sumY) / (n * sumXX - sumX * sumX);
+    const intercept = (sumY - slope * sumX) / n;
+
+    return { slope, intercept };
+  }
+
+  function predictTemperature() {
+    const current = parseFloat(document.getElementById('predictCurrent').value);
+
+    if (isNaN(current)) {
+      alert('Please enter current value');
+      return;
+    }
+
+    const model = linearRegression(dataset);
+
+    const predictedTemp = (model.slope * current + model.intercept).toFixed(2);
+
+    let quality = '';
+    let energy = '';
+    let weldStatus = '';
+    let alarm = '';
+    let className = '';
+
+    if (predictedTemp > 400) {
+      quality = 'Poor Quality Spot Weld';
+      energy = 'Energy Loss High';
+      weldStatus = 'Spot Weld May Break';
+      alarm = '🚨 Alarm Activated';
+      className = 'status bad';
+
+      playAlarm();
+    } else {
+      quality = 'Good Quality Spot Weld';
+      energy = 'Energy Saving Mode';
+      weldStatus = 'Weld Stable';
+      alarm = '✅ No Alarm';
+      className = 'status good';
+    }
+
+    document.getElementById('predictionResult').innerHTML = `
+      <div class="${className}">
+        Predicted Temperature: ${predictedTemp} °C
+      </div>
+
+      <div class="prediction-box">
+        <p><span class="highlight">Quality:</span> ${quality}</p>
+        <p><span class="highlight">Energy:</span> ${energy}</p>
+        <p><span class="highlight">Weld Status:</span> ${weldStatus}</p>
+        <p><span class="highlight">Alarm:</span> ${alarm}</p>
+      </div>
+    `;
+  }
+
+  function playAlarm() {
+    const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+
+    const oscillator = audioContext.createOscillator();
+    const gainNode = audioContext.createGain();
+
+    oscillator.connect(gainNode);
+    gainNode.connect(audioContext.destination);
+
+    oscillator.type = 'square';
+    oscillator.frequency.value = 800;
+
+    oscillator.start();
+
+    gainNode.gain.exponentialRampToValueAtTime(
+      0.00001,
+      audioContext.currentTime + 1
+    );
+
+    oscillator.stop(audioContext.currentTime + 1);
+  }
+
+  function updateChart() {
+    const currents = dataset.map(d => d.current);
+    const temps = dataset.map(d => d.temp);
+
+    if (chart) {
+      chart.destroy();
+    }
+
+    const ctx = document.getElementById('chart');
+
+    chart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: currents,
+        datasets: [{
+          label: 'Temperature vs Current',
+          data: temps,
+          borderWidth: 3,
+          tension: 0.3,
+          fill: false
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: {
+          legend: {
+            labels: {
+              color: 'black'
+            }
+          }
+        },
+        scales: {
+          x: {
+            title: {
+              display: true,
+              text: 'Current (A)',
+              color: 'black'
+            },
+            ticks: {
+              color: 'black'
+            }
+          },
+          y: {
+            title: {
+              display: true,
+              text: 'Temperature (°C)',
+              color: 'black'
+            },
+            ticks: {
+              color: 'black'
+            }
+          }
+        }
+      }
+    });
+  }
+
+  renderTable();
+  updateChart();
+</script>
+
+</body>
+</html>
